@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Adプランニングエージェント – DECA</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          background: 'hsl(var(--background))',
+          foreground: 'hsl(var(--foreground))',
+          muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
+          border: 'hsl(var(--border))',
+          ring: 'hsl(var(--ring))',
+          primary: { DEFAULT: 'hsl(var(--primary))', foreground: 'hsl(var(--primary-foreground))' },
+          secondary: { DEFAULT: 'hsl(var(--secondary))', foreground: 'hsl(var(--secondary-foreground))' },
+          accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
+          destructive: { DEFAULT: 'hsl(var(--destructive))', foreground: 'hsl(var(--destructive-foreground))' },
+          card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
+          input: 'hsl(var(--input))',
+          sidebar: { DEFAULT: 'hsl(var(--sidebar))', border: 'hsl(var(--sidebar-border))', muted: 'hsl(var(--sidebar-muted))' },
+        }
+      }
+    }
+  }
+</script>
+<style>
+  /* 実サイト（console.agents.deca-cloud.dev）のDOM/CSS変数をそのまま転記 */
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 4%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 4%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 45%;
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 9%;
+    --primary: 238 56% 47%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 9%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 90%;
+    --input: 0 0% 83%;
+    --ring: 238 56% 47%;
+    --radius: .5rem;
+    --sidebar: 238 48% 97%;
+    --sidebar-muted: 238 42% 93%;
+    --sidebar-border: 236 26% 86%;
+    --theme-primary: #3539bc;
+  }
+  body {
+    font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    -webkit-font-smoothing: antialiased;
+    tab-size: 4;
+  }
+  .prose-msg p { margin: 0 0 0.9em; line-height: 1.5rem; }
+  .prose-msg p:last-child { margin-bottom: 0; }
+  .prose-msg ul, .prose-msg ol { margin: 0.4em 0 0.9em; padding-left: 1.4em; }
+  .prose-msg li { margin: 0.25em 0; }
+  .prose-msg li::marker { color: hsl(var(--muted-foreground)); }
+  .reasoning-body { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows .3s ease-out; }
+  .reasoning-body.open { grid-template-rows: 1fr; }
+  .reasoning-body > div { min-height: 0; overflow: hidden; }
+  .reasoning-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .reasoning-toggle svg { transition: transform .15s ease; }
+</style>
+</head>
+<body class="bg-background text-foreground">
+
+  <div class="grid h-screen min-h-0 w-full grid-rows-1" style="grid-template-columns: 14rem minmax(0px, 1fr);">
+
+    <!-- ============ サイドバー（静的・実アプリの見た目再現） ============ -->
+    <aside class="flex min-h-0 min-w-0 flex-col overflow-x-hidden border-r border-sidebar-border bg-background">
+      <div class="px-3 flex h-12 min-h-12 max-h-12 shrink-0 items-center justify-between">
+        <img src="deca-logo.png" alt="DECA" class="h-6 w-auto object-contain">
+        <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Collapse navigation" title="Collapse navigation">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18"></path><path d="m16 15-3-3 3-3"></path></svg>
+        </button>
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pt-2">
+        <ul class="space-y-0.5 text-sm leading-5">
+          <li><button type="button" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"></path></svg></span>
+            <span class="truncate text-left">New chat</span>
+          </button></li>
+          <li><button type="button" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg></span>
+            <span class="truncate text-left">Search</span>
+          </button></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 font-medium text-primary">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span>
+            <span class="truncate">Chats</span>
+          </a></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path></svg></span>
+            <span class="truncate">Agents</span>
+          </a></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg></span>
+            <span class="truncate">Projects</span>
+          </a></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="1"></rect><path d="M7 3v18"></path><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"></path></svg></span>
+            <span class="truncate">Library</span>
+          </a></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"></line><line x1="10" x2="3" y1="4" y2="4"></line><line x1="21" x2="12" y1="12" y2="12"></line><line x1="8" x2="3" y1="12" y2="12"></line><line x1="21" x2="16" y1="20" y2="20"></line><line x1="12" x2="3" y1="20" y2="20"></line><line x1="14" x2="14" y1="2" y2="6"></line><line x1="8" x2="8" y1="10" y2="14"></line><line x1="16" x2="16" y1="18" y2="22"></line></svg></span>
+            <span class="truncate">Customize</span>
+          </a></li>
+          <li><a href="#" class="group h-8 w-full rounded-md grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 text-muted-foreground hover:bg-muted/90 hover:text-foreground">
+            <span class="flex h-8 w-8 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></svg></span>
+            <span class="truncate">Developer</span>
+          </a></li>
+        </ul>
+      </div>
+
+      <div class="px-2.5 py-3 border-t border-border">
+        <div class="flex items-center gap-2">
+          <span class="flex h-6 w-6 shrink-0 overflow-hidden rounded-full border border-border/80 bg-muted"></span>
+          <div class="min-w-0">
+            <span class="block truncate text-sm font-medium leading-snug">satoru.egawa@givery.co.jp</span>
+            <span class="block truncate text-xs leading-snug text-muted-foreground">Default</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ============ メインコンテンツ ============ -->
+    <main class="relative h-full min-w-0 bg-background flex min-h-0 flex-col overflow-hidden">
+      <div class="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-end gap-0.5 px-4 py-2">
+        <button type="button" class="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Past chats" title="Past chats">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>
+        </button>
+        <button type="button" class="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Agent settings" title="Agent settings">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        </button>
+        <button type="button" class="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Chat options" title="Options">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+        </button>
+      </div>
+
+      <div class="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div class="flex w-full justify-center">
+          <div class="w-full min-w-0 max-w-3xl px-3 flex flex-col gap-10 pb-48 pt-14">
+
+            <!-- ============================================================ -->
+            <!-- USER: LP URL + クリエイティブ制作の依頼                          -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">
+                <p class="mb-2 font-mono font-semibold text-blue-600">/ad-banner-generation-v2</p>
+                <a href="https://polestar-m.jp/1116/" class="text-blue-600 underline break-all">https://polestar-m.jp/1116/</a>
+                <p class="mt-2 mb-0">このLPを見て、Web広告のクリエイティブを作りたいです。</p>
+              </div>
+              <div class="flex items-center gap-1 text-muted-foreground opacity-0 transition-opacity group-hover/usermsg:opacity-100">
+                <span class="text-[11px] tabular-nums text-muted-foreground/80">10:02</span>
+                <button class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg></button>
+              </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: Step1 LP分析 + 確認事項                              -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 11s</span>
+                  </button>
+                  <div class="reasoning-body">
+                    <div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                      <p class="text-pretty">https://polestar-m.jp/1116/ を読み込んでいます。TOP／AEON連携／ロケーション／共創メニュー／プラン／外観／モデルルーム／ZEH／設備／構造／セキュリティ／マップ／概要の各ページを一通り確認しています。</p>
+                      <p class="text-pretty">価格・間取り・ハザード等、LP上に未掲載/未確定の情報も洗い出し、「LPに書いていないことは断定しない」前提でファクトを仕分けています。</p>
+                      <p class="text-pretty">物件スペック（ZEH-M・高圧線下面積・徒歩分数の算出根拠）と、共用部・セキュリティ設備の細目を突き合わせたうえで、反応しそうな検討層を3パターンに分けて訴求軸を整理します。</p>
+                    </div></div>
+                  </div>
+                </section>
+              </div>
+
+              <div class="prose-msg max-w-2xl text-sm leading-6">
+                <p>LPを読み込みました。<span class="font-semibold">「コネクトガーデン広島祇園」（マリモ×イオンモール 共創プロジェクト第一弾）</span>のマンション販売LPです。ポイントは以下の通りです。</p>
+                <ul>
+                  <li><span class="font-semibold">物件のコアバリュー</span>：「駅徒歩◯分」という距離訴求ではなく、屋根付き通路・宅配ロッカー・防災設備でイオンモールと生活動線が“接続”されている点が本質的な差別化要素</li>
+                  <li><span class="font-semibold">訴求上の注意点</span>：価格帯・間取り別面積・ハザード情報がLPに一部しか出ておらず、「月々◯万円台〜」のような踏み込んだ訴求は現時点では断定できない</li>
+                  <li><span class="font-semibold">クリエイティブ設計方針</span>：反応が見込める検討層を3パターンに分け、層ごとに主訴求軸とヘッドライン候補を変えて出し分ける</li>
+                </ul>
+              </div>
+
+              <h2 class="mt-2 mb-2 font-semibold text-2xl leading-8 tracking-tight text-gray-900">Step1: LP分析（コネクトガーデン広島祇園）</h2>
+              <p class="prose-msg max-w-2xl text-sm leading-6">立地訴求とライフスタイル訴求の2軸が明快に存在するLPです。イオンモールと住居棟が屋根付き通路で直結している点が最大の差別化要素で、生活利便性と暮らしの質の両方を主張できる構成になっています。</p>
+
+              <h3 class="mt-6 mb-2 font-semibold text-lg">物件概要（参考）</h3>
+              <div class="my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2">
+                <div class="rounded-md border border-border bg-background overflow-x-auto">
+                  <table class="w-full divide-y divide-border">
+                    <thead class="bg-muted/80">
+                      <tr><th class="whitespace-nowrap px-4 py-2 text-left font-semibold text-sm">項目</th><th class="px-4 py-2 text-left font-semibold text-sm">内容</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                      <tr><td class="px-4 py-2 text-sm font-medium">所在・規模</td><td class="px-4 py-2 text-sm text-muted-foreground">広島市安佐南区祇園三丁目、RC造15階建・総戸数124戸、3LDK 69.68〜70.72㎡、2028年3月完成予定</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">価格</td><td class="px-4 py-2 text-sm text-muted-foreground">（第3期1次・4戸）5,210万〜5,400万円　※全タイプの価格帯は未公開のため断定しない</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">立地・アクセス</td><td class="px-4 py-2 text-sm text-muted-foreground">イオンモール徒歩2分（約90m）／JR下祇園駅徒歩3分／祇園小学校徒歩3分／AICJ中学・高校徒歩2分</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">イオン共創メニュー</td><td class="px-4 py-2 text-sm text-muted-foreground">屋根付き連絡通路・駐車場直結ゲート・PickUp!ロッカー（ネットスーパー24h受取）・全戸玄関前宅配ボックス・顔認証6箇所・防災倉庫</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">省エネ性能</td><td class="px-4 py-2 text-sm text-muted-foreground">ZEH-M Oriented／BELS「エネルギー消費性能3つ星」／【フラット35】S（ZEH）対象</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">正直表示が必要な事項</td><td class="px-4 py-2 text-sm text-muted-foreground">敷地に高圧線下 約22.66㎡を含む／近隣商業地域／徒歩分数は「地図上の距離を80mあたり1分で算出」／完成予想イメージである旨</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium">ご来場大感謝祭CP</td><td class="px-4 py-2 text-sm text-muted-foreground">2026/8/1〜9/27、来場予約＋LINE友だち登録＋物件登録でイオン商品券3,000円分（先着30組）</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <h3 class="mt-6 mb-2 font-semibold text-lg">価値の再定義</h3>
+              <p class="prose-msg max-w-2xl text-sm leading-6 text-muted-foreground">訴求の主語を「徒歩2分」という<span class="font-semibold">距離</span>から、「接続・束・実体」に変えると価値が立ちます。①<span class="font-semibold">接続</span>＝屋根付き通路・直結ゲート・PickUp!ロッカーでモール機能が住戸動線に組み込まれている、②<span class="font-semibold">束</span>＝教育（祇園小3分・AICJ2分）×買い物（イオン2分）×医療が徒歩圏で一体で揃う、③<span class="font-semibold">実体</span>＝防災倉庫・顔認証6箇所・24時間監視が「共創コミュニティ」を機能で裏打ちしている、という3点です。駅近・ZEH・新築といった競合でも言える価値は単独では出さず、必ずこの3点と束ねて訴求します。</p>
+
+              <h3 class="mt-6 mb-2 font-semibold text-lg">反応が見込める3つの検討層と主訴求軸</h3>
+              <div class="my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2">
+                <div class="rounded-md border border-border bg-background overflow-x-auto">
+                  <table class="w-full divide-y divide-border">
+                    <thead class="bg-muted/80">
+                      <tr><th class="whitespace-nowrap px-4 py-2 text-left font-semibold text-sm">検討層</th><th class="px-4 py-2 text-left font-semibold text-sm">主訴求軸／コアニーズ</th><th class="px-4 py-2 text-left font-semibold text-sm">ヘッドライン候補</th><th class="whitespace-nowrap px-4 py-2 text-left font-semibold text-sm">CTA</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                      <tr><td class="px-4 py-2 text-sm font-medium align-top">①子育てファミリー層<br><span class="text-xs text-muted-foreground">30代共働き＋未就学〜小学生</span></td><td class="px-4 py-2 text-sm align-top text-muted-foreground">教育×医療×買い物ワンストップ／送迎・付き添い・通院の往復負担を減らしたい</td><td class="px-4 py-2 text-sm align-top">「暮らしのぜんぶが、徒歩圏。」／「送迎の往復、もう要らない。」</td><td class="px-4 py-2 text-sm align-top">来場予約</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium align-top">②在宅ワーク層<br><span class="text-xs text-muted-foreground">20〜30代共働き夫婦</span></td><td class="px-4 py-2 text-sm align-top text-muted-foreground">イオン動線一体化／可処分時間とお金を残したい、家でも働ける場が欲しい</td><td class="px-4 py-2 text-sm align-top">「買い物に行く、がなくなる。」／「家で働き、光熱費も抑える。」</td><td class="px-4 py-2 text-sm align-top">資料請求</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium align-top">③60代買い替え層<br><span class="text-xs text-muted-foreground">定年退職を機に、郊外戸建から住み替え検討（退職金等でまとまった資金あり）</span></td><td class="px-4 py-2 text-sm align-top text-muted-foreground">車も電車も手放さない移動の自由／定年後の終の住処としての安心と身軽さ</td><td class="px-4 py-2 text-sm align-top">「車も電車も、あきらめない。」／「管理も移動も、身軽に。」</td><td class="px-4 py-2 text-sm align-top">個別相談予約</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="prose-msg max-w-2xl text-sm leading-6 text-muted-foreground">配信優先度としては、CV母数が最大で訴求が最も具体的な①ファミリー層を最優先とし、問いかけ型で潜在層を起こしやすい②在宅ワーク層を次点、③買い替え層は母数を絞りつつ確度重視で丁寧に訴求するのが良さそうです。</p>
+
+              <h3 class="mt-6 mb-2 font-semibold text-lg">トンマナ観察</h3>
+              <p class="prose-msg max-w-2xl text-sm leading-6 text-muted-foreground">配色はネイビー×ゴールドを基調とした高級感のあるトーン。「MARIMO × AEON MALL」の共創ロゴと、明朝体＋ゴールド罫線の「コネクトガーデン広島祇園」ロゴがフッターに一貫して配置されています。</p>
+
+              <div class="rounded-lg bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900 max-w-2xl mt-4">
+                <span class="font-semibold">表現面での注意点（正直表示・NG表現）</span>
+                <ul class="mt-2 mb-0 list-disc pl-4 space-y-1">
+                  <li>「必ず」「絶対」「資産価値が必ず上がる」等の断定表現は不可</li>
+                  <li>価格を出す場合は「（第3期1次・4戸）5,210万円〜」と出典を明記</li>
+                  <li>徒歩分数は「80mあたり1分で算出」の根拠に準拠し、建物CGには「完成予想イメージ」を明記</li>
+                  <li>グンゼスポーツ・スパシーレ祇園の特典は契約者特典である旨を誤認させない表現にする</li>
+                </ul>
+              </div>
+
+              <div class="rounded-lg bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900 max-w-2xl mt-4">
+                <span class="font-semibold">クリエイティブ制作の前に、いくつか確認させてください。</span>
+                <ol class="mt-2 mb-0 list-decimal pl-4 space-y-1">
+                  <li>配信媒体はどちらを想定されていますか？（Meta / Google / LINE 等）</li>
+                  <li>まず作るサイズはどれにしますか？（正方形1:1 / 横長 / 縦長）</li>
+                  <li>今回は3つの検討層のうち、まず①子育てファミリー層〜②在宅ワーク層を優先したいと考えていますが、認識は合っていますか？</li>
+                  <li>建物外観CGや室内写真、公式ロゴ等の素材はお持ちですか？なければLP掲載画像を仮素材として使用します。</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: 回答 + 素材アップロード                                    -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">
+                媒体はまずMeta広告で、サイズは正方形（1:1）からお願いします。ターゲットは子育てファミリー層〜共働き世帯で認識合っています。<br>素材は下記を使ってください。
+              </div>
+              <div class="flex flex-col gap-1.5 items-end">
+                <div class="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"></path><path d="M14 2v6h6"></path></svg>
+                  外観CG_マリモ提供.jpg
+                </div>
+                <div class="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"></path><path d="M14 2v6h6"></path></svg>
+                  室内写真_リビングダイニング.jpg
+                </div>
+                <div class="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"></path><path d="M14 2v6h6"></path></svg>
+                  MARIMO_AEONMALL_ロゴ一式.zip
+                </div>
+              </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: Step2 訴求パターン提案（外観 / 内観）                  -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 8s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">受領した外観CG・室内写真・ロゴ一式を確認しました。LPのファクト（イオンモール徒歩2分／下祇園駅徒歩3分／屋根付き通路）と一致する数値のみ使用し、訴求を「外観×利便性」「内観×暮らし」の2軸に整理します。</p>
+                  </div></div></div>
+                </section>
+              </div>
+
+              <p class="prose-msg max-w-2xl text-sm leading-6">ご回答ありがとうございます。Meta 1:1、子育て・共働き世帯をターゲットに、LPの訴求から次の2パターンを提案します。</p>
+
+              <h2 class="mt-2 mb-2 font-semibold text-2xl leading-8 tracking-tight text-gray-900">Step2: クリエイティブ訴求パターン（2案）</h2>
+              <div class="my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2">
+                <div class="rounded-md border border-border bg-background overflow-x-auto">
+                  <table class="w-full divide-y divide-border">
+                    <thead class="bg-muted/80"><tr><th class="whitespace-nowrap px-4 py-2 text-left font-semibold text-sm">案</th><th class="px-4 py-2 text-left font-semibold text-sm">見出しコピー案</th><th class="px-4 py-2 text-left font-semibold text-sm">主写真</th><th class="px-4 py-2 text-left font-semibold text-sm">狙い</th></tr></thead>
+                    <tbody class="divide-y divide-border">
+                      <tr><td class="px-4 py-2 text-sm font-medium align-top">A｜外観×利便性</td><td class="px-4 py-2 text-sm align-top">「暮らしのぜんぶが、徒歩圏。」</td><td class="px-4 py-2 text-sm align-top text-muted-foreground">外観CG＋イオンモール併写</td><td class="px-4 py-2 text-sm align-top">立地の圧倒的利便性を数字（徒歩2分・3分）で訴求。比較検討層の初期接触に強い</td></tr>
+                      <tr><td class="px-4 py-2 text-sm font-medium align-top">B｜内観×暮らし</td><td class="px-4 py-2 text-sm align-top">「家族の時間が、ひろがる。」</td><td class="px-4 py-2 text-sm align-top text-muted-foreground">リビングダイニング写真</td><td class="px-4 py-2 text-sm align-top">暮らしの質・情緒的価値を訴求。興味関心層の深掘りに強い</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p class="prose-msg max-w-2xl text-sm leading-6">両案ともCTAは「来場予約」、フッターに物件名・イオンモール徒歩・下祇園駅徒歩を配置し、LPと同じ情報構造にします。この2案で生成してよろしいですか？</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: 承認                                                     -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">良いと思います。両方作ってください。</div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: Step3 クリエイティブ生成（1発目）                     -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col gap-1">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 26s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">訴求パターン（外観×利便性／内観×暮らし）の承認を受けました。/ad-banner-generation-v2 スキルの生成フロー・テンプレート仕様を確認します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Read a skill file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">skills/ad-banner-generation-v2/SKILL.md を読み込みました。バナー構成・セーフエリア・ロゴ配置ルール・ゲートチェック項目を確認します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 10s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">LPファクト（イオンモール徒歩2分・下祇園駅徒歩3分・屋根付き通路）とA案／B案の見出しコピーを、スキルの生成テンプレートに落とし込みます。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Created a file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">A案・B案それぞれの生成用構成ファイル（レイアウト・コピー・配色指定）を作成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">受領素材（外観CG・室内写真・ロゴ一式）のファイルパスを構成ファイルに反映します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Viewed a file and ran a command</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">構成ファイルの内容を確認し、画像生成コマンドを実行しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 6s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">A案（外観×利便性訴求）から画像生成を開始します。1枚あたり2〜3分ほどかかる見込みです。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 18s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">A案（外観×利便性訴求）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 3s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">続けてB案（内観×暮らし訴求）の画像生成を開始します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 4s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">B案（内観×暮らし訴求）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 4s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">生成結果をレビューし、コピー・ロゴ・徒歩分数の表記に誤りがないか確認します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem write media file</span><span class="text-muted-foreground">&nbsp;· 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">生成画像を outputs/0822完成版/1発目/ に保存しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">保存した画像を読み込み、表示前の最終確認を行います。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem read media file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">保存済み画像を読み込み、表示用に準備しました。</p>
+                  </div></div></div>
+                </section>
+              </div>
+
+              <h3 class="mt-2 mb-2 font-semibold text-lg">Step3: クリエイティブ生成（Meta 1:1 / CTA=来場予約）</h3>
+              <p class="prose-msg max-w-2xl text-sm leading-6">A案・B案の2案を生成しました。数字はLP実在値（徒歩2分・徒歩3分）のみ使用しています。</p>
+
+              <div class="flex flex-row gap-4 flex-wrap">
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <span class="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+                    </span>
+                    <img src="draft-exterior.png" alt="A案 外観×利便性訴求" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">A案｜外観×利便性訴求 &mdash; 見出し「暮らしのぜんぶが、徒歩圏。」</span>
+                </div>
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <span class="absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-md border border-border/60 bg-background/90 text-muted-foreground shadow-sm">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+                    </span>
+                    <img src="draft-interior.png" alt="B案 内観×暮らし訴求" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">B案｜内観×暮らし訴求 &mdash; 見出し「家族の時間が、ひろがる。」</span>
+                </div>
+              </div>
+              <p class="text-xs text-muted-foreground max-w-2xl leading-relaxed mt-2">GATE E（要目視）：①徒歩分数の表記 ②物件名・ロゴの字形 ③日本語コピーの崩れ、の3点をご確認ください。</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: トンマナ修正依頼                                          -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">良い感じです。ただ、トンマナをLPの色味ともっと合わせたいです。</div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: LP色味反映版（完成版）                               -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col gap-1">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 9s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">LPのカラーパレット（ネイビー×ゴールド）とロゴ配置を再抽出しています。「MARIMO × AEON MALL」ロゴ、明朝体＋ゴールド罫線の「コネクトガーデン広島祇園」ロゴをLPと同じ意匠でフッターに再配置します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Viewed a file and ran a command</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">構成ファイルの配色・ロゴ指定をネイビー×ゴールドに更新しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 5s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">A案から配色更新版として再生成します。1枚あたり2〜3分ほどかかる見込みです。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 21s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">A案（LP色味反映版）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 3s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">続けてB案の配色更新版を再生成します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 9s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">B案（LP色味反映版）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem write media file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">生成画像を outputs/0822完成版/完成版/ に保存しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem read media file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">保存済み画像を読み込み、表示用に準備しました。</p>
+                  </div></div></div>
+                </section>
+              </div>
+
+              <p class="prose-msg max-w-2xl text-sm leading-6">承知しました。LP準拠でネイビー×ゴールドの配色に統一し、「MARIMO × AEON MALL」ロゴと「コネクトガーデン広島祇園」ロゴをLPと同じ意匠・配置で再構成した最終版に更新しました。</p>
+
+              <div class="flex flex-row gap-4 flex-wrap">
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="final-exterior.png" alt="A案（LP色味反映版）外観×利便性訴求" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">A案｜外観×利便性訴求（LP色味反映版）</span>
+                </div>
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="final-interior.png" alt="B案（LP色味反映版）内観×暮らし訴求" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">B案｜内観×暮らし訴求（LP色味反映版）</span>
+                </div>
+              </div>
+              <p class="text-xs text-muted-foreground max-w-2xl leading-relaxed mt-2">GATE E（要目視）：①ネイビー×ゴールドの配色バランス ②「MARIMO × AEON MALL」「コネクトガーデン」ロゴの字形・比率 ③日本語コピーの崩れ、の3点をご確認ください。</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: リサイズ依頼                                              -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">リサイズして。Google用の横長と縦長を出したいです。</div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: サイズ確認                                          -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <p class="prose-msg max-w-2xl text-sm leading-6">Google広告（レスポンシブ ディスプレイ広告）向けの推奨サイズは、横長 1200×628px／縦長 960×1200px です。このサイズで、A案（外観）・B案（内観）の両方を書き出してよろしいですか？</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: サイズ確認への回答                                        -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">はい、そのサイズでお願いします。両方出してください。</div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: Step4 リサイズ出力                                   -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col gap-1">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 8s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">1:1版のレイアウトをそのまま縮小せず、アスペクト比に合わせて再構成します。横長は写真とテキスト・ロゴパネルを左右分割、縦長は写真を上部・情報パネルを下部に再配置します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Created a file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">横長1200×628・縦長960×1200、それぞれの構成ファイルを作成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 4s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">文字サイズとセーフエリアを比率ごとに再計算します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 6s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">外観・横長（1200×628）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">続けて内観・横長を生成します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 1m 58s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">内観・横長（1200×628）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">続けて外観・縦長を生成します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 12s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">外観・縦長（960×1200）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">最後に内観・縦長を生成します。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 3s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">内観・縦長（960×1200）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem write media file</span><span class="text-muted-foreground">&nbsp;· 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">生成画像4点を outputs/0822完成版/リサイズ/ に保存しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem read media file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">保存済み画像を読み込み、表示用に準備しました。</p>
+                  </div></div></div>
+                </section>
+              </div>
+
+              <h3 class="mt-2 mb-2 font-semibold text-lg">Step4: Googleディスプレイ広告用リサイズ（横長1200×628 / 縦長960×1200）</h3>
+              <p class="prose-msg max-w-2xl text-sm leading-6">外観・内観それぞれ横長・縦長の計4点を書き出しました。</p>
+
+              <div class="flex flex-row gap-4 flex-wrap">
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="resize-exterior-landscape.png" alt="A案 外観 横長1200x628" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">A案｜外観×利便性訴求｜横長 1200×628</span>
+                </div>
+                <div class="flex flex-col gap-2 flex-1 min-w-[260px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="resize-interior-landscape.png" alt="B案 内観 横長1200x628" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">B案｜内観×暮らし訴求｜横長 1200×628</span>
+                </div>
+              </div>
+              <div class="flex flex-row gap-4 flex-wrap mt-2">
+                <div class="flex flex-col gap-2 flex-1 min-w-[200px] max-w-[280px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="resize-exterior-portrait.png" alt="A案 外観 縦長960x1200" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">A案｜外観×利便性訴求｜縦長 960×1200</span>
+                </div>
+                <div class="flex flex-col gap-2 flex-1 min-w-[200px] max-w-[280px]">
+                  <figure class="relative w-full max-w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="resize-interior-portrait.png" alt="B案 内観 縦長960x1200" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-xs text-muted-foreground">B案｜内観×暮らし訴求｜縦長 960×1200</span>
+                </div>
+              </div>
+              <p class="text-xs text-muted-foreground max-w-2xl leading-relaxed mt-2">GATE E（要目視）：①比率変更後も見出し・徒歩分数が視認できるか ②ロゴが欠けていないか、の2点をご確認ください。</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: カルーセル依頼 + CP画像URL                                -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">
+                カルーセルも作りたいです。1枚目は商品券プレゼントのキャンペーンをやっているので、それを1枚目にしてください。<br>
+                <a href="https://polestar-m.jp/1116/top/img/frt_cp202608.jpg" class="text-blue-600 underline break-all">https://polestar-m.jp/1116/top/img/frt_cp202608.jpg</a>
+              </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: カルーセル構成確認                                    -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 7s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">指定URLの画像を確認しました。「ご来場大感謝祭」（2026/8/1〜9/27、来場予約＋LINE友だち登録＋物件登録でイオン商品券3,000円分プレゼント・先着30組）のキャンペーン告知です。これを1枚目に固定し、残りはStep1で整理したLP訴求ブロックの順で構成します。</p>
+                  </div></div></div>
+                </section>
+              </div>
+              <p class="prose-msg max-w-2xl text-sm leading-6">キャンペーン画像を確認しました。1枚目をこのCP告知にしたうえで、2枚目以降はLPの訴求ブロック（外観×利便性 → 屋根付き通路 → 玄関前宅配ボックス → 駅・小学校近接 → ワークラウンジ）の順に並べ、全6枚のカルーセルにしたいと思いますが、この構成でよろしいですか？</p>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- USER: 構成承認                                                  -->
+            <!-- ============================================================ -->
+            <div class="group/usermsg flex flex-col items-end gap-1.5 self-end">
+              <div class="max-w-[85%] rounded-lg bg-muted px-3.5 py-2 text-sm leading-relaxed">6枚でお願いします。</div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- ASSISTANT: Step5 カルーセル生成                                  -->
+            <!-- ============================================================ -->
+            <div class="space-y-2">
+              <div class="flex w-full max-w-2xl flex-col gap-1">
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 6s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">6枚構成が確定しました。1枚目=CP告知、2〜6枚目=LP訴求ブロックの割り当てを構成ファイルにまとめます。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Created a file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">6枚分の構成ファイル（各枚のコピー・写真・並び順）を作成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Thought for 5s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">1枚目は指定のCP画像をそのまま採用し、2〜6枚目を1枚ずつ新規生成します。1枚あたり2〜3分ほどかかる見込みです。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 4s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">②外観×利便性訴求の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 15s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">③屋根付き連絡通路の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 1m 57s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">④玄関前宅配ボックスの画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 8s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">⑤駅・小学校 徒歩3分の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Image generate</span><span class="text-muted-foreground">&nbsp;· 2m 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">⑥ワークラウンジ（完成予想図）の画像を生成しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem write media file</span><span class="text-muted-foreground">&nbsp;· 2s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">生成画像5点とCP画像を合わせて outputs/0822完成版/カルーセル/ に保存しました。</p>
+                  </div></div></div>
+                </section>
+                <section aria-label="Reasoning...">
+                  <button type="button" class="reasoning-toggle flex items-center gap-1 text-left text-[11px] font-medium leading-snug text-muted-foreground" aria-expanded="false" onclick="const b=this.nextElementSibling;b.classList.toggle('open');this.setAttribute('aria-expanded', b.classList.contains('open'));">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"></path></svg>
+                    <span class="text-foreground">Filesystem read media file</span><span class="text-muted-foreground">&nbsp;· 1s</span>
+                  </button>
+                  <div class="reasoning-body"><div><div class="space-y-2 pb-0.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+                    <p class="text-pretty">保存済みの6枚を読み込み、順番通りに表示用へ準備しました。</p>
+                  </div></div></div>
+                </section>
+              </div>
+
+              <h3 class="mt-2 mb-2 font-semibold text-lg">Step5: カルーセル広告用クリエイティブ（全6枚）</h3>
+              <p class="prose-msg max-w-2xl text-sm leading-6">1枚目=ご来場大感謝祭CP、2〜6枚目=LP訴求ブロック準拠で生成しました。</p>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-01.png" alt="1枚目 ご来場大感謝祭CP" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">①ご来場大感謝祭CP（商品券3,000円分）</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-02.png" alt="2枚目 外観×利便性訴求" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">②外観×利便性訴求</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-03.png" alt="3枚目 屋根付き連絡通路" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">③屋根付き連絡通路</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-04.png" alt="4枚目 玄関前宅配ボックス" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">④玄関前宅配ボックス</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-05.png" alt="5枚目 駅・小学校 徒歩3分" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">⑤駅・小学校 徒歩3分</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <figure class="relative w-full overflow-hidden rounded-lg border border-border/60 bg-muted/20">
+                    <img src="carousel-06.png" alt="6枚目 ワークラウンジ" class="block w-full h-full object-cover cursor-zoom-in transition hover:opacity-90" onclick="openLightbox(this)">
+                  </figure>
+                  <span class="text-[11px] text-muted-foreground">⑥ワークラウンジ（完成予想図）</span>
+                </div>
+              </div>
+              <p class="text-xs text-muted-foreground max-w-2xl leading-relaxed mt-2">GATE E（要目視）：①1枚目のCP訴求（金額・期間・先着組数）が原本と一致しているか ②全6枚でロゴ・配色トンマナが統一されているか、の2点をご確認ください。</p>
+
+              <div class="flex items-center gap-3 text-muted-foreground mt-2">
+                <button class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg></button>
+                <button class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"></path><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"></path></svg></button>
+                <button class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"></path><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"></path></svg></button>
+                <button class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg></button>
+              </div>
+
+              <p class="prose-msg max-w-2xl text-sm leading-6 mt-4">以上でMeta 1:1（A/B 2案）、Google横長・縦長（4点）、カルーセル（6枚）が揃いました。次は配信先ごとの入稿仕様（ファイル名規則・容量上限）の整理に進めますが、いかがしますか？</p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 下部：チャット入力欄 ============ -->
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-4 pt-10 bg-gradient-to-t from-background via-background/95 to-transparent">
+        <div class="pointer-events-auto w-full max-w-3xl">
+          <div class="flex flex-col gap-2 rounded-2xl border border-border bg-background shadow-sm px-3 py-2.5 focus-within:ring-2 focus-within:ring-ring">
+            <textarea rows="1" placeholder="Streaming reply..." class="w-full resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-muted-foreground max-h-40" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,160)+'px';"></textarea>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="ファイルを添付" title="ファイルを添付">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+                </button>
+                <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white text-[11px] font-semibold">A</span>
+              </div>
+              <button type="button" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white hover:opacity-90" aria-label="生成を停止" title="生成を停止">
+                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ============ 画像拡大ポップアップ（Lightbox） ============ -->
+  <div id="lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-6 sm:p-10" onclick="closeLightbox()">
+    <button type="button" onclick="closeLightbox()" class="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20" aria-label="閉じる" title="閉じる">
+      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+    </button>
+    <figure class="flex max-h-full max-w-full flex-col items-center gap-3" onclick="event.stopPropagation()">
+      <img id="lightbox-img" src="" alt="" class="max-h-[85vh] max-w-full rounded-lg object-contain shadow-2xl">
+      <figcaption id="lightbox-caption" class="text-center text-sm text-white/80"></figcaption>
+    </figure>
+  </div>
+  <script>
+    function openLightbox(imgEl) {
+      const lb = document.getElementById('lightbox');
+      const lbImg = document.getElementById('lightbox-img');
+      const lbCaption = document.getElementById('lightbox-caption');
+      lbImg.src = imgEl.src;
+      lbImg.alt = imgEl.alt;
+      lbCaption.textContent = imgEl.alt;
+      lb.classList.remove('hidden');
+      lb.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeLightbox() {
+      const lb = document.getElementById('lightbox');
+      lb.classList.add('hidden');
+      lb.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+  </script>
+
+</body>
+</html>
